@@ -1,7 +1,7 @@
 # DropLink
 
-> **Plataforma Web de Transferencia Efímera y Cifrado Zero-Knowledge**  
-> Cifrado simétrico en cliente con **AES-GCM de 256 bits**, autodestrucción por cuota o tiempo, y persistencia transaccional en MySQL.
+> **Plataforma Web de Transferencia Efimera y Cifrado Zero-Knowledge**  
+> Cifrado simetrico en cliente con **AES-GCM de 256 bits**, autodestruccion por cuota o tiempo, y persistencia transaccional en MySQL.
 
 [![Despliegue en Vercel](https://img.shields.io/badge/Demo-Vercel%20Live-black?style=flat&logo=vercel)](https://e1u4-avance-proyecto.vercel.app)
 [![Cifrado](https://img.shields.io/badge/Seguridad-AES--GCM%20256--bit-blue?style=flat)](https://developer.mozilla.org/es/docs/Web/API/SubtleCrypto)
@@ -9,37 +9,53 @@
 
 ---
 
-## 🎯 Descripción General
+## Captura de Pantalla del Sistema
 
-**DropLink** es una plataforma web desarrollada para la transferencia segura y confidencial de archivos sensibles. El sistema opera bajo la premisa de **conocimiento cero (Zero-Knowledge)**: los archivos se cifran directamente en el navegador del remitente utilizando la **Web Crypto API** antes de cualquier envío, y la clave criptográfica viaja exclusivamente en el fragmento de la URL (`#token=...`), el cual jamás es transmitido al servidor por especificación del protocolo HTTP.
+![Panel Principal de DropLink](captura_e1u4_interfaz.png)
 
-El ciclo de vida del archivo está regido por políticas estrictas de **autodestrucción**:
-1. **Límite de accesos:** El archivo se vuelve inaccesible y se destruye tras alcanzarse la cantidad fijada de descargas (por defecto, acceso único).
-2. **Tiempo de expiración (TTL):** Ventana de vigencia programable (15 minutos, 1 hora, 24 horas o 7 días).
-3. **Revocación manual inmediata:** El emisor puede cancelar y triturar el enlace en cualquier momento desde su panel de control.
+*Figura 1: Interfaz web principal de DropLink mostrando el area de carga con drag and drop, selectores de autodestruccion y la tabla reactiva de transferencias activas.*
 
 ---
 
-## ⚡ Demostración en Vivo
+## Descripcion General
 
-Puedes probar la versión de producción directamente en:  
-🔗 **[https://e1u4-avance-proyecto.vercel.app](https://e1u4-avance-proyecto.vercel.app)**
+DropLink es una plataforma web desarrollada para la transferencia segura y confidencial de archivos sensibles. El sistema opera bajo la premisa de **conocimiento cero (Zero-Knowledge)**: los archivos se cifran directamente en el navegador del remitente utilizando la **Web Crypto API** antes de cualquier envio, y la clave criptografica viaja exclusivamente en el fragmento de la URL (`#token=...`), el cual jamas es transmitido al servidor por especificacion del protocolo HTTP.
+
+El ciclo de vida del archivo esta regido por politicas estrictas de **autodestruccion**:
+1. **Limite de accesos:** El archivo se vuelve inaccesible y se destruye tras alcanzarse la cantidad fijada de descargas (por defecto, acceso unico).
+2. **Tiempo de expiracion (TTL):** Ventana de vigencia programable (15 minutos, 1 hora, 24 horas o 7 dias).
+3. **Revocacion manual inmediata:** El emisor puede cancelar y triturar el enlace en cualquier momento desde su panel de control.
 
 ---
 
-## 🚀 Características Principales
+## Demostracion en Vivo
 
-* **Cifrado en Cliente (Web Crypto API):** Generación de claves criptográficas seguras y cifrado en memoria mediante el algoritmo `AES-GCM` de 256 bits.
+Puedes probar la version en produccion directamente en:  
+**https://e1u4-avance-proyecto.vercel.app**
+
+---
+
+## Caracteristicas Principales
+
+* **Cifrado en Cliente (Web Crypto API):** Generacion de claves criptograficas seguras y cifrado en memoria mediante el algoritmo AES-GCM de 256 bits.
 * **Privacidad Zero-Knowledge:** La llave de descifrado permanece en el cliente receptor. El servidor nunca conoce el contenido en claro de los archivos.
-* **Políticas de Autodestrucción Granular:** Reglas configurables de acceso único, conteo de descargas restantes y revocación instantánea.
-* **Compatibilidad Móvil y Desktop (IndexedDB):** Almacenamiento local de objetos binarios reales mediante `IndexedDB`, garantizando que imágenes, documentos y archivos comprimidos se descarguen íntegros y sin daños en navegadores de iOS, Android y escritorio.
-* **Copiado Rápido de Enlaces:** Botón de copiado directo al portapapeles en la tabla de transferencias activas con retroalimentación visual de 150 ms.
-* **Backend Seguro con Sentencias Preparadas:** Implementación en PHP con PDO para prevenir de forma contundente vulnerabilidades de inyección SQL (SQLi).
-* **Diseño Limpio (Unslop UI):** Interfaz sobria en tonos neutros oscuros (`#090d16`, `#111827`), bordes hairline (`#1f2937`), tipografía monoespaciada para códigos y cero elementos superfluos o "AI slop".
+* **Politicas de Autodestruccion Granular:** Reglas configurables de acceso unico, conteo de descargas restantes y revocacion instantanea.
+* **Compatibilidad Movil y Desktop (IndexedDB):** Almacenamiento local de objetos binarios reales mediante IndexedDB, garantizando que imagenes, documentos y archivos comprimidos se descarguen integros y sin danos en navegadores de iOS, Android y escritorio.
+* **Copiado Rapido de Enlaces:** Boton de copiado directo al portapapeles en la tabla de transferencias activas con retroalimentacion visual de 150 ms.
+* **Backend Seguro con Sentencias Preparadas:** Implementacion en PHP con PDO para prevenir vulnerabilidades de inyeccion SQL (SQLi).
+* **Diseno Limpio (Unslop UI):** Interfaz sobria en tonos neutros oscuros (`#090d16`, `#111827`), bordes hairline (`#1f2937`), tipografia monoespaciada para codigos y cero elementos superfluos.
 
 ---
 
-## 🏗️ Flujo de Arquitectura (End-to-End)
+## Interfaz de Descarga y Descifrado
+
+![Modal de Descarga y Descifrado](captura_e1u4_modal.png)
+
+*Figura 2: Ventana modal de confirmacion de descarga y validacion de contrasena previa al descifrado en cliente.*
+
+---
+
+## Flujo de Arquitectura (End-to-End)
 
 ```mermaid
 sequenceDiagram
@@ -53,7 +69,7 @@ sequenceDiagram
     Crypto->>Crypto: Cifra archivo en memoria del cliente
     Emisor->>DB: INSERT metadatos (token, expira, descargas_max, hash_pass)
     Emisor->>Emisor: Construye enlace seguro (#token=dl-xxxx)
-    Emisor->>Receptor: Comparte enlace único
+    Emisor->>Receptor: Comparte enlace unico
     Receptor->>DB: SELECT valida estado == 'activo' y descargas < max
     Receptor->>Crypto: Descifra archivo en memoria con el token de la URL
     DB->>DB: UPDATE incrementa descargas (+1)
@@ -63,7 +79,7 @@ sequenceDiagram
 
 ---
 
-## 🗄️ Esquema de la Base de Datos
+## Esquema de la Base de Datos
 
 La base de datos relacional `droplink_db` cuenta con motor transaccional **InnoDB** y cotejo `utf8mb4_unicode_ci`:
 
@@ -93,24 +109,24 @@ CREATE TABLE IF NOT EXISTS transferencias_efimeras (
 
 ---
 
-## 🔌 Especificación de la API (Backend PHP)
+## Especificacion de la API (Backend PHP)
 
 El backend expone endpoints RESTful con respuestas JSON:
 
-| Método | Endpoint | Acción | Descripción |
+| Metodo | Endpoint | Accion | Descripcion |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api.php?action=list` | Consulta | Retorna las transferencias ordenadas por fecha de creación descendente. |
-| `POST` | `/api.php?action=create` | Escritura | Registra una nueva transferencia efímera con sus políticas de expiración. |
-| `POST` | `/api.php?action=download` | Transacción | Valida el token, descuenta una descarga y autodestruye si llega al límite. |
-| `POST` | `/api.php?action=revoke` | Modificación | Invalida y marca el enlace como revocado de forma permanente. |
+| `GET` | `/api.php?action=list` | Consulta | Retorna las transferencias ordenadas por fecha de creacion descendente. |
+| `POST` | `/api.php?action=create` | Escritura | Registra una nueva transferencia efimera con sus politicas de expiracion. |
+| `POST` | `/api.php?action=download` | Transaccion | Valida el token, descuenta una descarga y autodestruye si llega al limite. |
+| `POST` | `/api.php?action=revoke` | Modificacion | Invalida y marca el enlace como revocado de forma permanente. |
 
 ---
 
-## 💻 Instalación y Despliegue Local
+## Instalacion y Despliegue Local
 
 ### Requisitos Previos
 * Servidor Web (Apache / Nginx / XAMPP)
-* PHP 7.4 o superior con extensión `pdo_mysql` habilitada
+* PHP 7.4 o superior con extension `pdo_mysql` habilitada
 * MySQL 5.7+ o MariaDB 10.3+
 
 ### Pasos
@@ -125,12 +141,12 @@ El backend expone endpoints RESTful con respuestas JSON:
    mysql -u root -p < schema_proyecto.sql
    ```
 
-3. **Configurar la conexión (`conexion.php`):**
+3. **Configurar la conexion (`conexion.php`):**
    ```php
    $host = "localhost";
    $db   = "droplink_db";
    $user = "tu_usuario";
-   $pass = "tu_contraseña";
+   $pass = "tu_contrasena";
    ```
 
 4. **Iniciar el servidor local:**
@@ -143,18 +159,18 @@ El backend expone endpoints RESTful con respuestas JSON:
 
 ---
 
-## 🎓 Información Académica
+## Informacion Academica
 
-* **Institución:** Instituto Tecnológico de Ensenada (TecNM)
-* **Carrera:** Ingeniería en Sistemas Computacionales
-* **Asignatura:** Programación Web (AEB-1055)
-* **Unidad:** Unidad 4 — Programación del Lado del Servidor (Conexión a Datos)
-* **Estudiante:** Carlos Saúl Fuentes Alor (No. Control: `24760489`)
+* **Institucion:** Instituto Tecnologico de Ensenada (TecNM)
+* **Carrera:** Ingenieria en Sistemas Computacionales
+* **Asignatura:** Programacion Web (AEB-1055)
+* **Unidad:** Unidad 4 — Programacion del Lado del Servidor (Conexion a Datos)
+* **Estudiante:** Carlos Saul Fuentes Alor (No. Control: `24760489`)
 * **Docente:** Juan Antonio Macklish Galarza
 * **Periodo:** Semestre 2026-2 (Grupo 5SB)
 
 ---
 
-## 📄 Licencia
+## Licencia
 
 Este proyecto se distribuye bajo la licencia **MIT**. Consulta el archivo `LICENSE` para mayores detalles.
