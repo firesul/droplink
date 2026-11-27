@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DropLink</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <span class="brand-name">DropLink</span>
+    </header>
+
+    <main class="main-grid">
+      <!-- PANEL DE ENVÍO -->
+      <section class="card upload-card">
+        <h2 class="card-title">Enviar archivo</h2>
+
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" class="file-input">
+          <div class="dropzone-content" id="dropzoneContent">
+            <p class="dropzone-title">Selecciona o arrastra un archivo</p>
+          </div>
+
+          <div class="file-selected-box" id="fileSelectedBox" hidden>
+            <div class="file-info-left">
+              <div>
+                <strong id="selectedFileName">archivo.pdf</strong>
+                <span id="selectedFileSize" class="file-size">0 KB</span>
+              </div>
+            </div>
+            <button type="button" id="btnRemoveFile" class="btn-remove" aria-label="Quitar archivo">&times;</button>
+          </div>
+        </div>
+
+        <form id="uploadForm" class="upload-options-form">
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="selectDownloads">Descargas permitidas</label>
+              <select id="selectDownloads">
+                <option value="1">1 descarga</option>
+                <option value="3">3 descargas</option>
+                <option value="5">5 descargas</option>
+                <option value="10">10 descargas</option>
+              </select>
+            </div>
+
+            <div class="form-group flex-1">
+              <label for="selectExpiration">Tiempo de expiración</label>
+              <select id="selectExpiration">
+                <option value="15m">15 minutos</option>
+                <option value="1h">1 hora</option>
+                <option value="24h" selected>24 horas</option>
+                <option value="7d">7 días</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="inputPassword">Contraseña (opcional)</label>
+              <button type="button" id="btnGenPassword" class="btn-text">Generar aleatoria</button>
+            </div>
+            <input type="text" id="inputPassword">
+          </div>
+
+          <button type="submit" id="btnEncryptAndSend" class="btn-primary">Crear enlace</button>
+        </form>
+
+        <div id="resultCard" class="result-card" hidden>
+          <div class="link-box">
+            <input type="text" id="generatedLinkInput" readonly>
+            <button type="button" id="btnCopyLink" class="btn-secondary">Copiar</button>
+          </div>
+          <span id="copyToast" class="copy-toast" hidden>Enlace copiado</span>
+        </div>
+      </section>
+
+      <!-- PANEL DE TRANSFERENCIAS -->
+      <section class="card table-card">
+        <div class="card-header">
+          <h2 class="card-title">Transferencias activas</h2>
+          <button id="btnReloadTable" class="btn-secondary">Actualizar</button>
+        </div>
+
+        <div class="table-search">
+          <input type="text" id="filterInput" placeholder="Buscar...">
+        </div>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Archivo</th>
+                <th>Tamaño</th>
+                <th>Descargas</th>
+                <th>Expira</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="transfersTableBody">
+              <!-- Renderizado dinámico -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL DE DESCARGA -->
+    <div id="downloadModal" class="modal-backdrop" hidden>
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Descargar archivo</h3>
+          <button id="btnCloseModal" class="modal-close" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-file-preview">
+            <div>
+              <strong id="modalFileName">documento.pdf</strong>
+              <p id="modalFileMeta">1.2 MB</p>
+            </div>
+          </div>
+
+          <div id="modalPasswordGroup" class="form-group">
+            <label for="modalInputPassword">Contraseña</label>
+            <input type="password" id="modalInputPassword">
+            <span class="error-msg" id="modalError"></span>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnCancelDownload" class="btn-secondary">Cancelar</button>
+            <button type="button" id="btnConfirmDownload" class="btn-primary">Descargar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

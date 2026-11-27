@@ -1,0 +1,9 @@
+ENLACE DE DESPLIEGUE EN PRODUCCIÓN (VERCEL):
+https://e1u4-avance-proyecto.vercel.app
+
+Proyecto: DropLink — Plataforma Web de Transferencia Efímera y Cifrado Zero-Knowledge
+Actividad: E1U4 - Avance de Proyecto Integrador (Conexión a Datos)
+Alumno: Carlos Saúl Fuentes Alor (24760489) - Grupo 5SB
+Materia: Programación Web (AEB-1055)
+Docente: Juan Antonio Macklish Galarza
+TecNM - Instituto Tecnológico de Ensenada
