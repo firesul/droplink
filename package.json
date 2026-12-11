@@ -1,0 +1,10 @@
+{
+  "name": "droplink",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DropLink - Plataforma Web de Transferencia Efimera Zero-Knowledge",
+  "dependencies": {
+    "@vercel/blob": "^2.0.0"
+  }
+}

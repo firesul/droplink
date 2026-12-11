@@ -1,176 +1,118 @@
 # DropLink
 
 > **Plataforma Web de Transferencia Efimera y Cifrado Zero-Knowledge**  
-> Cifrado simetrico en cliente con **AES-GCM de 256 bits**, autodestruccion por cuota o tiempo, y persistencia transaccional en MySQL.
+> Cifrado autenticado en cliente con **Web Crypto API (AES-GCM 256 bits)**, almacenamiento privado en la nube (**Vercel Blob**), autodestruccion fisica por cuota o tiempo y soporte de respaldo en **PHP + MySQL**.
 
-[![Despliegue en Vercel](https://img.shields.io/badge/Demo-Vercel%20Live-black?style=flat&logo=vercel)](https://e1u4-avance-proyecto.vercel.app)
+[![Demo en Vercel](https://img.shields.io/badge/Demo-Vercel%20Live-black?style=flat&logo=vercel)](https://e1u4-avance-proyecto.vercel.app)
 [![Cifrado](https://img.shields.io/badge/Seguridad-AES--GCM%20256--bit-blue?style=flat)](https://developer.mozilla.org/es/docs/Web/API/SubtleCrypto)
-[![Licencia](https://img.shields.io/badge/Licencia-MIT-green?style=flat)](LICENSE)
+[![Almacenamiento](https://img.shields.io/badge/Cloud-Vercel%20Blob%20Private-111827?style=flat)](https://vercel.com/docs/storage/vercel-blob)
 
 ---
 
-## Captura de Pantalla del Sistema
+## Demostracion en Produccion
 
+* **Aplicacion en vivo:** https://e1u4-avance-proyecto.vercel.app
+* **Repositorio:** https://github.com/firesul/droplink
+
+---
+
+## Capturas del Sistema en Produccion
+
+### 1. Panel principal de envio y gestion
 ![Panel Principal de DropLink](captura_e1u4_interfaz.png)
 
-*Figura 1: Interfaz web principal de DropLink mostrando el area de carga con drag and drop, selectores de autodestruccion y la tabla reactiva de transferencias activas.*
+### 2. Vista de receptor desde enlace compartido (con validacion de contrasena en servidor)
+![Vista de Receptor](captura_droplink_receptor.png)
+
+### 3. Autodestruccion tras agotar el limite de descargas
+![Enlace Autodestruido](captura_droplink_destruido.png)
 
 ---
 
-## Descripcion General
+## Como Funciona (Arquitectura Zero-Knowledge Real)
 
-DropLink es una plataforma web desarrollada para la transferencia segura y confidencial de archivos sensibles. El sistema opera bajo la premisa de **conocimiento cero (Zero-Knowledge)**: los archivos se cifran directamente en el navegador del remitente utilizando la **Web Crypto API** antes de cualquier envio, y la clave criptografica viaja exclusivamente en el fragmento de la URL (`#token=...`), el cual jamas es transmitido al servidor por especificacion del protocolo HTTP.
-
-El ciclo de vida del archivo esta regido por politicas estrictas de **autodestruccion**:
-1. **Limite de accesos:** El archivo se vuelve inaccesible y se destruye tras alcanzarse la cantidad fijada de descargas (por defecto, acceso unico).
-2. **Tiempo de expiracion (TTL):** Ventana de vigencia programable (15 minutos, 1 hora, 24 horas o 7 dias).
-3. **Revocacion manual inmediata:** El emisor puede cancelar y triturar el enlace en cualquier momento desde su panel de control.
-
----
-
-## Demostracion en Vivo
-
-Puedes probar la version en produccion directamente en:  
-**https://e1u4-avance-proyecto.vercel.app**
-
----
-
-## Caracteristicas Principales
-
-* **Cifrado en Cliente (Web Crypto API):** Generacion de claves criptograficas seguras y cifrado en memoria mediante el algoritmo AES-GCM de 256 bits.
-* **Privacidad Zero-Knowledge:** La llave de descifrado permanece en el cliente receptor. El servidor nunca conoce el contenido en claro de los archivos.
-* **Politicas de Autodestruccion Granular:** Reglas configurables de acceso unico, conteo de descargas restantes y revocacion instantanea.
-* **Compatibilidad Movil y Desktop (IndexedDB):** Almacenamiento local de objetos binarios reales mediante IndexedDB, garantizando que imagenes, documentos y archivos comprimidos se descarguen integros y sin danos en navegadores de iOS, Android y escritorio.
-* **Copiado Rapido de Enlaces:** Boton de copiado directo al portapapeles en la tabla de transferencias activas con retroalimentacion visual de 150 ms.
-* **Backend Seguro con Sentencias Preparadas:** Implementacion en PHP con PDO para prevenir vulnerabilidades de inyeccion SQL (SQLi).
-* **Diseno Limpio (Unslop UI):** Interfaz sobria en tonos neutros oscuros (`#090d16`, `#111827`), bordes hairline (`#1f2937`), tipografia monoespaciada para codigos y cero elementos superfluos.
-
----
-
-## Interfaz de Descarga y Descifrado
-
-![Modal de Descarga y Descifrado](captura_e1u4_modal.png)
-
-*Figura 2: Ventana modal de confirmacion de descarga y validacion de contrasena previa al descifrado en cliente.*
-
----
-
-## Flujo de Arquitectura (End-to-End)
+1. **Cifrado en cliente (Unidad 3):** Al seleccionar un archivo (hasta 4 MB), el navegador genera una llave aleatoria de 256 bits (`crypto.subtle.generateKey`) y un vector de inicializacion (IV) de 12 bytes (`crypto.getRandomValues`). El archivo se cifra en memoria con `AES-GCM` antes de salir del dispositivo.
+2. **Separacion de clave (Zero-Knowledge):** La llave exportada en Base64URL se inserta unicamente en el fragmento de la URL (`?t=dl-xxxxxxxx#k=<llave>`). Por especificacion HTTP, el fragmento `#k=...` nunca se transmite al servidor.
+3. **Backend serverless y almacenamiento privado (Unidades 4 y 5):** El payload binario cifrado (`IV + ciphertext`) y los metadatos se almacenan en **Vercel Blob (`--access private`)** mediante funciones serverless (`/api/transfers`, `/api/download`, `/api/revoke`) autenticadas con la variable de entorno `BLOB_READ_WRITE_TOKEN`. Las contrasenas opcionales se almacenan con hash `scrypt` + salt y se validan en el servidor con `crypto.timingSafeEqual`.
+4. **Descifrado en el receptor y autodestruccion fisica:** Cuando cualquier dispositivo abre el enlace compartido, el servidor verifica vigencia, descargas restantes y contrasena, devuelve los bytes cifrados y, al alcanzarse el limite (o al revocar/expirar), elimina fisicamente el objeto binario de la nube mediante `del()`. El navegador del receptor descifra el archivo en memoria y entrega el original intacto byte a byte.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Emisor as Emisor (Navegador)
-    participant Crypto as Web Crypto API
-    participant DB as MySQL (droplink_db)
-    actor Receptor as Receptor (Navegador)
+    participant Crypto as Web Crypto API (AES-GCM 256)
+    participant API as Backend API (/api/*)
+    participant Blob as Vercel Blob (Privado)
+    actor Receptor as Receptor (Otro Dispositivo)
 
-    Emisor->>Crypto: Selecciona archivo + Genera clave AES-GCM (256 bits)
-    Crypto->>Crypto: Cifra archivo en memoria del cliente
-    Emisor->>DB: INSERT metadatos (token, expira, descargas_max, hash_pass)
-    Emisor->>Emisor: Construye enlace seguro (#token=dl-xxxx)
-    Emisor->>Receptor: Comparte enlace unico
-    Receptor->>DB: SELECT valida estado == 'activo' y descargas < max
-    Receptor->>Crypto: Descifra archivo en memoria con el token de la URL
-    DB->>DB: UPDATE incrementa descargas (+1)
-    Note over DB: Si descargas >= max -> estado = 'agotado' y archivo destruido
-    Receptor->>Receptor: Guarda archivo original descifrado
+    Emisor->>Crypto: Genera clave 256-bit + IV 12B y cifra archivo
+    Emisor->>API: POST /api/transfers (metadatos + bytes cifrados)
+    API->>Blob: put(payloads/codigo.bin, access: private)
+    API-->>Emisor: 201 Created (codigo dl-xxxxxxxx)
+    Emisor->>Receptor: Comparte enlace ?t=dl-xxxxxxxx#k=<llave>
+    Receptor->>API: GET /api/transfers?codigo=dl-xxxxxxxx
+    Receptor->>API: POST /api/download (codigo + password)
+    API->>API: Valida estado, TTL y hash scrypt en servidor
+    API->>Blob: get(payloads/codigo.bin)
+    API->>Blob: Si descargas >= max -> del() fisico
+    API-->>Receptor: 200 OK (bytes cifrados)
+    Receptor->>Crypto: Descifra en memoria con #k=<llave>
+    Receptor->>Receptor: Descarga archivo original integro
 ```
 
 ---
 
-## Esquema de la Base de Datos
+## Especificacion de la API REST
 
-La base de datos relacional `droplink_db` cuenta con motor transaccional **InnoDB** y cotejo `utf8mb4_unicode_ci`:
-
-```sql
-CREATE DATABASE IF NOT EXISTS droplink_db
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE droplink_db;
-
-CREATE TABLE IF NOT EXISTS transferencias_efimeras (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  codigo VARCHAR(32) NOT NULL UNIQUE,
-  nombre_archivo VARCHAR(255) NOT NULL,
-  mime_type VARCHAR(100) NOT NULL DEFAULT 'application/octet-stream',
-  tamano_bytes BIGINT NOT NULL,
-  descargas_max INT NOT NULL DEFAULT 1,
-  descargas_hechas INT NOT NULL DEFAULT 0,
-  password_hash VARCHAR(255) NULL,
-  fecha_expiracion DATETIME NOT NULL,
-  estado ENUM('activo', 'agotado', 'revocado') NOT NULL DEFAULT 'activo',
-  fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_codigo (codigo),
-  INDEX idx_estado_expira (estado, fecha_expiracion)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-```
+| Metodo | Endpoint | Descripcion |
+| :--- | :--- | :--- |
+| `GET` | `/api/transfers` | Lista las transferencias registradas y aplica expiracion automatica por TTL. |
+| `GET` | `/api/transfers?codigo=dl-xxxx` | Obtiene los metadatos publicos de una transferencia especifica. |
+| `POST` | `/api/transfers` | Recibe metadatos en `X-DropLink-Meta` (Base64 JSON) y el binario cifrado (`application/octet-stream`). |
+| `POST` | `/api/download` | Valida estado, expiracion y contrasena (`scrypt`), devuelve los bytes cifrados y destruye el payload al llegar al limite. |
+| `POST` | `/api/revoke` | Marca la transferencia como `revocado` y elimina fisicamente el archivo cifrado de la nube. |
 
 ---
 
-## Especificacion de la API (Backend PHP)
+## Soporte Local con PHP y MySQL (XAMPP)
 
-El backend expone endpoints RESTful con respuestas JSON:
+El repositorio incluye ademas la implementacion equivalente en PHP + MySQL con sentencias preparadas PDO, variables de entorno (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`), `password_verify()` y borrado fisico con `unlink()`:
 
-| Metodo | Endpoint | Accion | Descripcion |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api.php?action=list` | Consulta | Retorna las transferencias ordenadas por fecha de creacion descendente. |
-| `POST` | `/api.php?action=create` | Escritura | Registra una nueva transferencia efimera con sus politicas de expiracion. |
-| `POST` | `/api.php?action=download` | Transaccion | Valida el token, descuenta una descarga y autodestruye si llega al limite. |
-| `POST` | `/api.php?action=revoke` | Modificacion | Invalida y marca el enlace como revocado de forma permanente. |
+* `schema_proyecto.sql` — Esquema relacional `droplink_db` / tabla `transferencias_efimeras`.
+* `conexion.php` — Conexion PDO segura sin credenciales fijas en codigo.
+* `api.php` — Endpoints RESTful equivalentes para servidor Apache/PHP.
 
 ---
 
-## Instalacion y Despliegue Local
+## Configuracion y Despliegue
 
-### Requisitos Previos
-* Servidor Web (Apache / Nginx / XAMPP)
-* PHP 7.4 o superior con extension `pdo_mysql` habilitada
-* MySQL 5.7+ o MariaDB 10.3+
-
-### Pasos
-1. **Clonar el repositorio:**
+### Despliegue en Vercel (Produccion)
+1. Instalar dependencias:
    ```bash
-   git clone https://github.com/firesul/droplink.git
-   cd droplink
+   npm install
    ```
-
-2. **Importar la base de datos:**
+2. Crear y vincular un Blob Store privado en Vercel (genera automaticamente `BLOB_READ_WRITE_TOKEN` como variable de entorno):
    ```bash
-   mysql -u root -p < schema_proyecto.sql
+   npx vercel blob create-store droplink-store --access private --yes
+   ```
+3. Desplegar a produccion:
+   ```bash
+   npx vercel --prod --yes
    ```
 
-3. **Configurar la conexion (`conexion.php`):**
-   ```php
-   $host = "localhost";
-   $db   = "droplink_db";
-   $user = "tu_usuario";
-   $pass = "tu_contrasena";
-   ```
-
-4. **Iniciar el servidor local:**
-   * Si usas XAMPP, coloca los archivos en `htdocs/droplink`.
-   * O ejecuta el servidor de desarrollo de PHP:
-     ```bash
-     php -S localhost:8000
-     ```
-   * Abre tu navegador en `http://localhost:8000`.
+### Variables de Entorno
+Ninguna credencial se incluye en el repositorio (`.env*` esta listado en `.gitignore`):
+* **Vercel:** `BLOB_READ_WRITE_TOKEN`
+* **PHP/MySQL local (opcionales):** `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`
 
 ---
 
 ## Informacion Academica
 
-* **Institucion:** Instituto Tecnologico de Ensenada (TecNM)
+* **Institucion:** Tecnologico Nacional de Mexico — Instituto Tecnologico de Ensenada
 * **Carrera:** Ingenieria en Sistemas Computacionales
-* **Asignatura:** Programacion Web (AEB-1055)
-* **Unidad:** Unidad 4 — Programacion del Lado del Servidor (Conexion a Datos)
+* **Asignatura:** Programacion Web (`AEB-1055`) — Proyecto Final (Unidades 3, 4 y 5)
 * **Estudiante:** Carlos Saul Fuentes Alor (No. Control: `24760489`)
+* **Grupo:** `5SB`
 * **Docente:** Juan Antonio Macklish Galarza
-* **Periodo:** Semestre 2026-2 (Grupo 5SB)
-
----
-
-## Licencia
-
-Este proyecto se distribuye bajo la licencia **MIT**. Consulta el archivo `LICENSE` para mayores detalles.
+* **Periodo:** Semestre 2026-2

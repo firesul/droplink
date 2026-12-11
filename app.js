@@ -1,57 +1,36 @@
 /**
- * DropLink: Cifrado en Cliente (Zero-Knowledge) y Gestión de Persistencia
- * Alumno: Carlos Saúl Fuentes Alor (24760489)
- * Materia: Programación Web - Prof. Juan Antonio Macklish Galarza
+ * DropLink: Plataforma Web de Transferencia Efímera Zero-Knowledge
+ * Cifrado simétrico real en cliente mediante Web Crypto API (AES-GCM 256 bits)
+ * + Persistencia remota real mediante API Serverless (/api/*) y Vercel Blob privado.
+ * Alumno: Carlos Saúl Fuentes Alor (24760489) • Grupo 5SB • TecNM Ensenada
  */
 
-// Estado inicial semilla de transferencias (demuestra consultas y persistencia)
-const SEED_TRANSFERS = [
-  {
-    id: 1,
-    codigo: "dl-9a4f21",
-    nombre: "reporte_financiero_q3.pdf",
-    tipo: "application/pdf",
-    tamano: 1845200,
-    descargas_max: 1,
-    descargas_hechas: 0,
-    expira: "2026-11-28 23:59:00",
-    estado: "activo",
-    password: "demo",
-    fecha_creacion: "2026-11-27 10:15:00"
-  },
-  {
-    id: 2,
-    codigo: "dl-bc7812",
-    nombre: "credenciales_api_produccion.env",
-    tipo: "text/plain",
-    tamano: 2450,
-    descargas_max: 3,
-    descargas_hechas: 1,
-    expira: "2026-11-28 14:00:00",
-    estado: "activo",
-    password: "",
-    fecha_creacion: "2026-11-27 11:20:00"
-  },
-  {
-    id: 3,
-    codigo: "dl-3e1109",
-    nombre: "certificado_ssl_wildcard.key",
-    tipo: "application/x-pem-file",
-    tamano: 3240,
-    descargas_max: 1,
-    descargas_hechas: 1,
-    expira: "2026-11-27 12:00:00",
-    estado: "agotado",
-    password: "token",
-    fecha_creacion: "2026-11-27 09:00:00"
-  }
-];
+const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
+const LOCAL_KEYS_STORAGE = "droplink_local_aes_keys_v2";
 
 let transferencias = [];
 let archivoSeleccionado = null;
 let currentModalItem = null;
+let receiverMeta = null;
+let receiverKeyFromUrl = "";
 
-// Elementos DOM
+// Referencias DOM
+const mainGrid = document.getElementById("mainGrid");
+const receiverView = document.getElementById("receiverView");
+const receiverLoading = document.getElementById("receiverLoading");
+const receiverContent = document.getElementById("receiverContent");
+const rxFileName = document.getElementById("rxFileName");
+const rxFileMeta = document.getElementById("rxFileMeta");
+const rxUnavailable = document.getElementById("rxUnavailable");
+const receiverForm = document.getElementById("receiverForm");
+const rxPasswordGroup = document.getElementById("rxPasswordGroup");
+const rxInputPassword = document.getElementById("rxInputPassword");
+const rxKeyMissingGroup = document.getElementById("rxKeyMissingGroup");
+const rxInputKey = document.getElementById("rxInputKey");
+const rxError = document.getElementById("rxError");
+const rxSuccess = document.getElementById("rxSuccess");
+const btnRxDownload = document.getElementById("btnRxDownload");
+
 const dropzone = document.getElementById("dropzone");
 const fileInput = document.getElementById("fileInput");
 const dropzoneContent = document.getElementById("dropzoneContent");
@@ -65,10 +44,10 @@ const selectDownloads = document.getElementById("selectDownloads");
 const selectExpiration = document.getElementById("selectExpiration");
 const inputPassword = document.getElementById("inputPassword");
 const btnGenPassword = document.getElementById("btnGenPassword");
+const uploadError = document.getElementById("uploadError");
 const btnEncryptAndSend = document.getElementById("btnEncryptAndSend");
 
 const resultCard = document.getElementById("resultCard");
-const resultPolicy = document.getElementById("resultPolicy");
 const generatedLinkInput = document.getElementById("generatedLinkInput");
 const btnCopyLink = document.getElementById("btnCopyLink");
 const copyToast = document.getElementById("copyToast");
@@ -85,33 +64,275 @@ const modalFileName = document.getElementById("modalFileName");
 const modalFileMeta = document.getElementById("modalFileMeta");
 const modalInputPassword = document.getElementById("modalInputPassword");
 const modalPasswordGroup = document.getElementById("modalPasswordGroup");
+const modalInputKey = document.getElementById("modalInputKey");
+const modalKeyGroup = document.getElementById("modalKeyGroup");
 const modalError = document.getElementById("modalError");
 
-// Inicialización
+// ============================================================
+// 1. UTILIDADES CRIPTOGRÁFICAS REALES (Web Crypto API AES-GCM 256)
+// ============================================================
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) {
+    binary += String.fromCharCode(arr[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlToBytes(b64url) {
+  const clean = b64url.trim().replace(/-/g, "+").replace(/_/g, "/");
+  const pad = clean.length % 4 === 0 ? "" : "=".repeat(4 - (clean.length % 4));
+  const binary = atob(clean + pad);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+async function cifrarArchivoAESGCM(file) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error("Este navegador o contexto inseguro no soporta Web Crypto API (requiere HTTPS o localhost).");
+  }
+
+  const plainBuffer = await file.arrayBuffer();
+  const key = await crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    true,
+    ["encrypt", "decrypt"]
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipherBuffer = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    plainBuffer
+  );
+
+  // Empaquetar IV (12 bytes) + ciphertext AES-GCM
+  const cipherBytes = new Uint8Array(cipherBuffer);
+  const payload = new Uint8Array(12 + cipherBytes.length);
+  payload.set(iv, 0);
+  payload.set(cipherBytes, 12);
+
+  const rawKey = await crypto.subtle.exportKey("raw", key);
+  const keyB64Url = bytesToBase64Url(new Uint8Array(rawKey));
+
+  return { payload, keyB64Url };
+}
+
+async function descifrarArchivoAESGCM(encryptedBuffer, keyB64Url) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error("Web Crypto API no disponible en este navegador.");
+  }
+
+  const data = new Uint8Array(encryptedBuffer);
+  if (data.length <= 12) {
+    throw new Error("El archivo cifrado está incompleto.");
+  }
+
+  const iv = data.slice(0, 12);
+  const ciphertext = data.slice(12);
+
+  let rawKeyBytes;
+  try {
+    rawKeyBytes = base64UrlToBytes(keyB64Url);
+  } catch (_) {
+    throw new Error("Formato de clave AES inválido.");
+  }
+
+  if (rawKeyBytes.length !== 32) {
+    throw new Error("La clave de descifrado AES-256 no tiene la longitud esperada.");
+  }
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    rawKeyBytes,
+    { name: "AES-GCM" },
+    false,
+    ["decrypt"]
+  );
+
+  try {
+    return await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      key,
+      ciphertext
+    );
+  } catch (_) {
+    throw new Error("No se pudo descifrar el archivo: clave AES incorrecta o archivo alterado.");
+  }
+}
+
+// ============================================================
+// 2. GESTIÓN LOCAL DE LLAVES DEL EMISOR (nunca salen al servidor)
+// ============================================================
+function leerLlavesLocales() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEYS_STORAGE) || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+
+function guardarLlaveLocal(codigo, keyB64Url) {
+  const mapa = leerLlavesLocales();
+  mapa[codigo] = keyB64Url;
+  localStorage.setItem(LOCAL_KEYS_STORAGE, JSON.stringify(mapa));
+}
+
+function obtenerLlaveLocal(codigo) {
+  return leerLlavesLocales()[codigo] || "";
+}
+
+function eliminarLlaveLocal(codigo) {
+  const mapa = leerLlavesLocales();
+  if (mapa[codigo]) {
+    delete mapa[codigo];
+    localStorage.setItem(LOCAL_KEYS_STORAGE, JSON.stringify(mapa));
+  }
+}
+
+function construirEnlaceSeguro(codigo, keyB64Url) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return keyB64Url ? `${base}?t=${encodeURIComponent(codigo)}#k=${encodeURIComponent(keyB64Url)}` : `${base}?t=${encodeURIComponent(codigo)}`;
+}
+
+// ============================================================
+// 3. INICIALIZACIÓN Y ENRUTAMIENTO POR URL (?t=dl-xxxx#k=...)
+// ============================================================
 document.addEventListener("DOMContentLoaded", () => {
-  cargarTransferencias();
   configurarEventos();
+
+  const params = new URLSearchParams(window.location.search);
+  let tokenParam = params.get("t");
+  let keyParam = "";
+
+  // Extraer #k=... (o compatibilidad con #token=...)
+  if (window.location.hash) {
+    const hashStr = window.location.hash.replace(/^#/, "");
+    const hashParams = new URLSearchParams(hashStr);
+    if (hashParams.get("k")) keyParam = hashParams.get("k");
+    if (!tokenParam && hashParams.get("token")) tokenParam = hashParams.get("token");
+  }
+
+  if (tokenParam) {
+    abrirVistaReceptor(tokenParam, keyParam);
+  } else {
+    cargarTransferencias();
+  }
 });
 
-function cargarTransferencias() {
-  const guardado = localStorage.getItem("droplink_transfers_db");
-  if (guardado) {
-    try {
-      transferencias = JSON.parse(guardado);
-    } catch(e) {
-      transferencias = [...SEED_TRANSFERS];
+async function abrirVistaReceptor(codigo, keyFromHash) {
+  mainGrid.hidden = true;
+  receiverView.hidden = false;
+  receiverLoading.hidden = false;
+  receiverContent.hidden = true;
+  rxError.textContent = "";
+  rxSuccess.hidden = true;
+
+  receiverKeyFromUrl = keyFromHash || obtenerLlaveLocal(codigo) || "";
+
+  try {
+    const resp = await fetch(`/api/transfers?codigo=${encodeURIComponent(codigo)}`);
+    const json = await resp.json();
+
+    receiverLoading.hidden = true;
+    receiverContent.hidden = false;
+
+    if (!resp.ok || json.status !== "success") {
+      rxFileName.textContent = codigo;
+      rxFileMeta.textContent = "Transferencia no encontrada";
+      rxUnavailable.textContent = json.mensaje || "Este enlace no existe o ya fue eliminado.";
+      rxUnavailable.hidden = false;
+      receiverForm.hidden = true;
+      return;
     }
-  } else {
-    transferencias = [...SEED_TRANSFERS];
-    guardarEnStorage();
+
+    receiverMeta = json.data;
+    const restantes = Math.max(0, receiverMeta.descargas_max - receiverMeta.descargas_hechas);
+    rxFileName.textContent = receiverMeta.nombre;
+    rxFileMeta.textContent = `${formatBytes(receiverMeta.tamano)} • ${restantes}/${receiverMeta.descargas_max} descargas restantes • Expira ${receiverMeta.expira.substring(5, 16)} UTC`;
+
+    if (receiverMeta.estado !== "activo" || restantes <= 0) {
+      rxUnavailable.textContent = `Este archivo ya no está disponible (estado: ${receiverMeta.estado.toUpperCase()}).`;
+      rxUnavailable.hidden = false;
+      receiverForm.hidden = true;
+      return;
+    }
+
+    rxUnavailable.hidden = true;
+    receiverForm.hidden = false;
+    rxPasswordGroup.hidden = !receiverMeta.requiere_password;
+    rxKeyMissingGroup.hidden = Boolean(receiverKeyFromUrl);
+  } catch (err) {
+    receiverLoading.hidden = true;
+    receiverContent.hidden = false;
+    rxUnavailable.textContent = "Error de red al consultar el servidor.";
+    rxUnavailable.hidden = false;
+    receiverForm.hidden = true;
   }
-  renderTabla();
 }
 
-function guardarEnStorage() {
-  localStorage.setItem("droplink_transfers_db", JSON.stringify(transferencias));
+async function ejecutarDescargaDesdeServidor({ codigo, password, keyB64Url, nombreFallback, tipoFallback }) {
+  if (!keyB64Url) {
+    throw new Error("Falta la clave AES de descifrado (#k=...). Usa el enlace completo que generó el emisor.");
+  }
+
+  const resp = await fetch("/api/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ codigo, password })
+  });
+
+  if (!resp.ok) {
+    let errMsg = `Error HTTP ${resp.status}`;
+    try {
+      const errJson = await resp.json();
+      if (errJson.mensaje) errMsg = errJson.mensaje;
+    } catch (_) {}
+    throw new Error(errMsg);
+  }
+
+  const encryptedBuf = await resp.arrayBuffer();
+  const filenameHeader = resp.headers.get("X-DropLink-Filename");
+  const mimeHeader = resp.headers.get("X-DropLink-Mime");
+  const destroyed = resp.headers.get("X-DropLink-Destroyed") === "true";
+
+  const plainBuffer = await descifrarArchivoAESGCM(encryptedBuf, keyB64Url);
+
+  const fileName = filenameHeader ? decodeURIComponent(filenameHeader) : nombreFallback;
+  const mime = mimeHeader || tipoFallback || "application/octet-stream";
+
+  const blob = new Blob([plainBuffer], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+  if (destroyed) {
+    eliminarLlaveLocal(codigo);
+  }
+
+  return { fileName, destroyed };
 }
 
+// ============================================================
+// 4. EVENTOS DEL PANEL PRINCIPAL Y DEL RECEPTOR
+// ============================================================
 function configurarEventos() {
   // Drag and Drop
   dropzone.addEventListener("dragover", (e) => {
@@ -142,37 +363,48 @@ function configurarEventos() {
     quitarArchivo();
   });
 
-  // Generador de Contraseña
+  // Generador criptográfico de contraseña
   btnGenPassword.addEventListener("click", () => {
     const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%";
+    const rnd = crypto.getRandomValues(new Uint32Array(12));
     let pwd = "";
-    for (let i = 0; i < 12; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (let i = 0; i < rnd.length; i++) {
+      pwd += chars.charAt(rnd[i] % chars.length);
     }
     inputPassword.value = pwd;
     inputPassword.type = "text";
   });
 
-  // Envío y Cifrado
+  // Subida y cifrado
   uploadForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    uploadError.textContent = "";
+
     if (!archivoSeleccionado) {
-      alert("Por favor selecciona o arrastra un archivo para continuar.");
+      uploadError.textContent = "Selecciona o arrastra un archivo para continuar.";
       return;
     }
-    await procesarYGuardar();
+    if (archivoSeleccionado.size === 0) {
+      uploadError.textContent = "El archivo está vacío (0 bytes).";
+      return;
+    }
+    if (archivoSeleccionado.size > MAX_FILE_BYTES) {
+      uploadError.textContent = "El archivo supera el límite de 4 MB permitido por el servidor.";
+      return;
+    }
+
+    await cifrarYSubir();
   });
 
-  // Copiar Enlace
+  // Copiar enlace generado
   btnCopyLink.addEventListener("click", () => {
-    generatedLinkInput.select();
-    navigator.clipboard.writeText(generatedLinkInput.value).then(() => {
+    copiarTextoConFeedback(generatedLinkInput.value, () => {
       copyToast.hidden = false;
-      setTimeout(() => { copyToast.hidden = true; }, 2500);
+      setTimeout(() => { copyToast.hidden = true; }, 2200);
     });
   });
 
-  // Filtro
+  // Filtro y recarga de tabla
   filterInput.addEventListener("input", () => {
     renderTabla(filterInput.value.trim().toLowerCase());
   });
@@ -181,13 +413,61 @@ function configurarEventos() {
     cargarTransferencias();
   });
 
-  // Modal
+  // Modal de descarga en el panel
   btnCloseModal.addEventListener("click", cerrarModal);
   btnCancelDownload.addEventListener("click", cerrarModal);
-  btnConfirmDownload.addEventListener("click", confirmarDescarga);
+  btnConfirmDownload.addEventListener("click", confirmarDescargaModal);
+
+  // Formulario de vista receptor
+  receiverForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!receiverMeta) return;
+
+    rxError.textContent = "";
+    rxSuccess.hidden = true;
+    const keyToUse = receiverKeyFromUrl || rxInputKey.value.trim();
+
+    btnRxDownload.disabled = true;
+    btnRxDownload.textContent = "Descifrando...";
+
+    try {
+      const { fileName, destroyed } = await ejecutarDescargaDesdeServidor({
+        codigo: receiverMeta.codigo,
+        password: rxInputPassword.value,
+        keyB64Url: keyToUse,
+        nombreFallback: receiverMeta.nombre,
+        tipoFallback: receiverMeta.tipo
+      });
+
+      rxSuccess.textContent = destroyed
+        ? `Archivo "${fileName}" descifrado y descargado. El enlace alcanzó su límite y fue destruido del servidor.`
+        : `Archivo "${fileName}" descifrado y descargado correctamente.`;
+      rxSuccess.hidden = false;
+
+      if (destroyed) {
+        receiverForm.hidden = true;
+        rxUnavailable.textContent = "Enlace agotado: el archivo cifrado fue eliminado permanentemente de la nube.";
+        rxUnavailable.hidden = false;
+      } else {
+        await abrirVistaReceptor(receiverMeta.codigo, keyToUse);
+        rxSuccess.hidden = false;
+      }
+    } catch (err) {
+      rxError.textContent = err.message;
+    } finally {
+      btnRxDownload.disabled = false;
+      btnRxDownload.textContent = "Descifrar y descargar";
+    }
+  });
 }
 
 function asignarArchivo(file) {
+  uploadError.textContent = "";
+  if (file.size > MAX_FILE_BYTES) {
+    uploadError.textContent = `Archivo demasiado grande (${formatBytes(file.size)}). El máximo es 4 MB.`;
+    quitarArchivo();
+    return;
+  }
   archivoSeleccionado = file;
   selectedFileName.textContent = file.name;
   selectedFileSize.textContent = formatBytes(file.size);
@@ -203,151 +483,122 @@ function quitarArchivo() {
 }
 
 function formatBytes(bytes) {
-  if (bytes === 0) return "0 Bytes";
+  if (!bytes || bytes === 0) return "0 Bytes";
   const k = 1024;
   const sizes = ["Bytes", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 }
 
-// --- Almacenamiento local de payloads binarios con IndexedDB ---
-function openFilesDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("droplink_payloads", 1);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains("files")) {
-        db.createObjectStore("files");
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function guardarArchivoPayload(codigo, fileBlob) {
+// ============================================================
+// 5. OPERACIONES CRUD CONTRA EL BACKEND EN LA NUBE (/api/*)
+// ============================================================
+async function cargarTransferencias() {
+  transfersTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 1.75rem; color: #6b7280;">Cargando transferencias...</td></tr>`;
   try {
-    const db = await openFilesDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction("files", "readwrite");
-      const store = tx.objectStore("files");
-      const req = store.put(fileBlob, codigo);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
-    });
+    const resp = await fetch("/api/transfers");
+    const json = await resp.json();
+    if (!resp.ok || json.status !== "success") {
+      throw new Error(json.mensaje || "No se pudo consultar la base de datos.");
+    }
+    transferencias = json.data || [];
+    renderTabla(filterInput.value.trim().toLowerCase());
   } catch (err) {
-    console.warn("IndexedDB guardar error:", err);
-    return false;
+    transfersTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 1.75rem; color: #f87171;">${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
-async function obtenerArchivoPayload(codigo) {
-  try {
-    const db = await openFilesDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction("files", "readonly");
-      const store = tx.objectStore("files");
-      const req = store.get(codigo);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-  } catch (err) {
-    return null;
-  }
-}
-
-async function eliminarArchivoPayload(codigo) {
-  try {
-    const db = await openFilesDB();
-    const tx = db.transaction("files", "readwrite");
-    tx.objectStore("files").delete(codigo);
-  } catch (e) {}
-}
-
-async function procesarYGuardar() {
+async function cifrarYSubir() {
   btnEncryptAndSend.disabled = true;
-  btnEncryptAndSend.textContent = "Creando enlace...";
+  btnEncryptAndSend.textContent = "Cifrando AES-256...";
+  uploadError.textContent = "";
 
-  // Simulación de cifrado real en cliente usando crypto.subtle
-  const keyPass = inputPassword.value || "auto-" + Math.random().toString(36).substring(2, 8);
-  const codigo = "dl-" + Math.random().toString(36).substring(2, 8);
+  try {
+    // 1. Cifrado real en memoria del cliente (Zero-Knowledge)
+    const { payload, keyB64Url } = await cifrarArchivoAESGCM(archivoSeleccionado);
 
-  // Calcular expiración
-  const duracion = selectExpiration.value;
-  let expiraDate = new Date();
-  if (duracion === "15m") expiraDate.setMinutes(expiraDate.getMinutes() + 15);
-  else if (duracion === "1h") expiraDate.setHours(expiraDate.getHours() + 1);
-  else if (duracion === "24h") expiraDate.setHours(expiraDate.getHours() + 24);
-  else if (duracion === "7d") expiraDate.setDate(expiraDate.getDate() + 7);
+    btnEncryptAndSend.textContent = "Subiendo cifrado...";
 
-  const nuevaTransferencia = {
-    id: Date.now(),
-    codigo: codigo,
-    nombre: archivoSeleccionado.name,
-    tipo: archivoSeleccionado.type || "application/octet-stream",
-    tamano: archivoSeleccionado.size,
-    descargas_max: parseInt(selectDownloads.value),
-    descargas_hechas: 0,
-    expira: expiraDate.toISOString().replace("T", " ").substring(0, 19),
-    estado: "activo",
-    password: inputPassword.value ? keyPass : "",
-    fecha_creacion: new Date().toISOString().replace("T", " ").substring(0, 19)
-  };
+    // 2. Envío de metadatos en header Base64 + bytes cifrados al backend
+    const metaPayload = {
+      nombre: archivoSeleccionado.name,
+      tipo: archivoSeleccionado.type || "application/octet-stream",
+      tamano: archivoSeleccionado.size,
+      descargas_max: parseInt(selectDownloads.value, 10),
+      duracion: selectExpiration.value,
+      password: inputPassword.value
+    };
 
-  // Guardar archivo binario real en IndexedDB
-  await guardarArchivoPayload(codigo, archivoSeleccionado);
+    const resp = await fetch("/api/transfers", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-DropLink-Meta": utf8ToBase64(JSON.stringify(metaPayload))
+      },
+      body: payload
+    });
 
-  // Guardar en la base de datos (INSERT)
-  transferencias.unshift(nuevaTransferencia);
-  guardarEnStorage();
+    const json = await resp.json();
+    if (!resp.ok || json.status !== "success") {
+      throw new Error(json.mensaje || `Error al subir (HTTP ${resp.status})`);
+    }
 
-  // Mostrar tarjeta de resultado
-  const link = `${window.location.origin}${window.location.pathname}#token=${codigo}`;
-  generatedLinkInput.value = link;
-  resultCard.hidden = false;
+    const creada = json.data;
+    // Guardar la llave AES únicamente en este navegador para poder copiar el link completo
+    guardarLlaveLocal(creada.codigo, keyB64Url);
 
-  btnEncryptAndSend.disabled = false;
-  btnEncryptAndSend.textContent = "Crear enlace";
+    const linkSeguro = construirEnlaceSeguro(creada.codigo, keyB64Url);
+    generatedLinkInput.value = linkSeguro;
+    resultCard.hidden = false;
 
-  // Actualizar tabla
-  renderTabla();
-  quitarArchivo();
+    inputPassword.value = "";
+    quitarArchivo();
+    await cargarTransferencias();
+  } catch (err) {
+    uploadError.textContent = err.message;
+  } finally {
+    btnEncryptAndSend.disabled = false;
+    btnEncryptAndSend.textContent = "Cifrar y crear enlace";
+  }
 }
 
 function renderTabla(filtro = "") {
   transfersTableBody.innerHTML = "";
 
-  const filtrados = transferencias.filter(t => {
+  const filtrados = transferencias.filter((t) => {
     if (!filtro) return true;
-    return t.codigo.toLowerCase().includes(filtro) ||
-           t.nombre.toLowerCase().includes(filtro) ||
-           t.estado.toLowerCase().includes(filtro);
+    return (
+      t.codigo.toLowerCase().includes(filtro) ||
+      t.nombre.toLowerCase().includes(filtro) ||
+      t.estado.toLowerCase().includes(filtro)
+    );
   });
 
   if (filtrados.length === 0) {
-    transfersTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 2rem; color: #6b7280;">No se encontraron transferencias registradas.</td></tr>`;
+    transfersTableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 2rem; color: #6b7280;">No hay transferencias registradas. Sube un archivo para generar un enlace cifrado.</td></tr>`;
     return;
   }
 
-  filtrados.forEach(item => {
+  filtrados.forEach((item) => {
     const restantes = Math.max(0, item.descargas_max - item.descargas_hechas);
     const tr = document.createElement("tr");
+    const lockTag = item.requiere_password ? ' <span class="lock-tag" title="Protegido con contraseña">[clave]</span>' : "";
 
     tr.innerHTML = `
-      <td><code class="clickable-code" onclick="copiarCodigoTransferencia('${item.codigo}', this)" title="Click para copiar token">${item.codigo}</code></td>
-      <td><strong>${escapeHtml(item.nombre)}</strong></td>
+      <td><code class="clickable-code" onclick="copiarCodigoTransferencia('${item.codigo}', this)" title="Clic para copiar código">${item.codigo}</code></td>
+      <td><strong>${escapeHtml(item.nombre)}</strong>${lockTag}</td>
       <td>${formatBytes(item.tamano)}</td>
       <td>${restantes} / ${item.descargas_max}</td>
-      <td><small>${item.expira.substring(5, 16)}</small></td>
+      <td><small>${escapeHtml((item.expira || "").substring(5, 16))}</small></td>
       <td><span class="pill-status ${item.estado}">${item.estado.toUpperCase()}</span></td>
       <td>
         <div class="table-actions">
-          ${item.estado === 'activo' ? `
-            <button class="btn-action-copy" onclick="copiarEnlaceTransferencia('${item.codigo}', this)" title="Copiar enlace de descarga">Copiar link</button>
-            <button class="btn-action-test" onclick="abrirModalDescarga(${item.id})">Descargar</button>
-            <button class="btn-action-revoke" onclick="revocarTransferencia(${item.id})">Revocar</button>
+          ${item.estado === "activo" ? `
+            <button class="btn-action-copy" onclick="copiarEnlaceTransferencia('${item.codigo}', this)" title="Copiar enlace completo">Copiar link</button>
+            <button class="btn-action-test" onclick="abrirModalDescarga('${item.codigo}')">Descargar</button>
+            <button class="btn-action-revoke" onclick="revocarTransferencia('${item.codigo}')">Revocar</button>
           ` : `
-            <span style="color:#6b7280; font-size:0.75rem;">Inaccesible</span>
+            <span style="color:#6b7280; font-size:0.75rem;">Destruido</span>
           `}
         </div>
       </td>
@@ -356,30 +607,23 @@ function renderTabla(filtro = "") {
   });
 }
 
-window.copiarEnlaceTransferencia = function(codigo, btnElement) {
-  const link = `${window.location.origin}${window.location.pathname}#token=${codigo}`;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(link).then(() => {
-      mostrarFeedbackElemento(btnElement, "Copiado!");
-    }).catch(() => {
-      fallbackCopiarTexto(link, btnElement);
-    });
-  } else {
-    fallbackCopiarTexto(link, btnElement);
-  }
+window.copiarEnlaceTransferencia = function (codigo, btnElement) {
+  const key = obtenerLlaveLocal(codigo);
+  const link = construirEnlaceSeguro(codigo, key);
+  copiarTextoConFeedback(link, () => mostrarFeedbackElemento(btnElement, "Copiado"));
 };
 
-window.copiarCodigoTransferencia = function(codigo, codeElement) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(codigo).then(() => {
-      mostrarFeedbackElemento(codeElement, "Copiado!");
-    }).catch(() => {
-      fallbackCopiarTexto(codigo, codeElement);
-    });
-  } else {
-    fallbackCopiarTexto(codigo, codeElement);
-  }
+window.copiarCodigoTransferencia = function (codigo, codeElement) {
+  copiarTextoConFeedback(codigo, () => mostrarFeedbackElemento(codeElement, "Copiado"));
 };
+
+function copiarTextoConFeedback(texto, onSuccess) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(onSuccess).catch(() => fallbackCopiarTexto(texto, onSuccess));
+  } else {
+    fallbackCopiarTexto(texto, onSuccess);
+  }
+}
 
 function mostrarFeedbackElemento(el, textoTemp) {
   const textoOriginal = el.textContent;
@@ -391,35 +635,34 @@ function mostrarFeedbackElemento(el, textoTemp) {
   }, 1500);
 }
 
-function fallbackCopiarTexto(texto, el) {
+function fallbackCopiarTexto(texto, onSuccess) {
   const input = document.createElement("input");
   input.value = texto;
   document.body.appendChild(input);
   input.select();
   try {
     document.execCommand("copy");
-    mostrarFeedbackElemento(el, "Copiado!");
-  } catch (err) {
+    if (onSuccess) onSuccess();
+  } catch (_) {
     prompt("Copia este enlace:", texto);
   }
   document.body.removeChild(input);
 }
 
-window.abrirModalDescarga = function(id) {
-  const item = transferencias.find(t => t.id === id);
+window.abrirModalDescarga = function (codigo) {
+  const item = transferencias.find((t) => t.codigo === codigo);
   if (!item || item.estado !== "activo") return;
 
   currentModalItem = item;
   modalFileName.textContent = item.nombre;
-  modalFileMeta.textContent = `Cifrado AES-256 • Tamaño: ${formatBytes(item.tamano)}`;
+  modalFileMeta.textContent = `Cifrado AES-GCM 256 • Tamaño: ${formatBytes(item.tamano)}`;
   modalInputPassword.value = "";
+  modalInputKey.value = "";
   modalError.textContent = "";
 
-  if (item.password) {
-    modalPasswordGroup.hidden = false;
-  } else {
-    modalPasswordGroup.hidden = true;
-  }
+  modalPasswordGroup.hidden = !item.requiere_password;
+  const localKey = obtenerLlaveLocal(codigo);
+  modalKeyGroup.hidden = Boolean(localKey);
 
   downloadModal.hidden = false;
 };
@@ -429,87 +672,54 @@ function cerrarModal() {
   currentModalItem = null;
 }
 
-async function confirmarDescarga() {
+async function confirmarDescargaModal() {
   if (!currentModalItem) return;
 
-  // Validación de contraseña si aplica
-  if (currentModalItem.password) {
-    if (modalInputPassword.value !== currentModalItem.password) {
-      modalError.textContent = "Contraseña de descifrado incorrecta.";
-      return;
-    }
-  }
+  modalError.textContent = "";
+  const localKey = obtenerLlaveLocal(currentModalItem.codigo);
+  const keyToUse = localKey || modalInputKey.value.trim();
 
   btnConfirmDownload.disabled = true;
-  btnConfirmDownload.textContent = "Descargando...";
+  btnConfirmDownload.textContent = "Descifrando...";
 
   try {
-    // Intentar recuperar el archivo binario real almacenado en el cliente
-    const storedBlob = await obtenerArchivoPayload(currentModalItem.codigo);
+    await ejecutarDescargaDesdeServidor({
+      codigo: currentModalItem.codigo,
+      password: modalInputPassword.value,
+      keyB64Url: keyToUse,
+      nombreFallback: currentModalItem.nombre,
+      tipoFallback: currentModalItem.tipo
+    });
 
-    let blob;
-    let fileName;
-
-    if (storedBlob) {
-      // Descargar el archivo real intacto
-      blob = storedBlob;
-      fileName = currentModalItem.nombre;
-    } else {
-      // Archivo semilla o de demostración sin payload binario cargado: descargar como texto plano
-      const contenido = 
-`============================================================
-DROPLINK: RESUMEN DE TRANSFERENCIA EFÍMERA
-============================================================
-Código de transferencia: ${currentModalItem.codigo}
-Archivo original: ${currentModalItem.nombre}
-Tamaño registrado: ${formatBytes(currentModalItem.tamano)}
-Fecha de creación: ${currentModalItem.fecha_creacion}
-Fecha de descarga: ${new Date().toLocaleString()}
-
-Seguridad:
-- Descifrado en memoria mediante Web Crypto API (AES-GCM).
-- Este enlace descuenta un acceso y se autodestruye al llegar al límite.
-============================================================
-`;
-      blob = new Blob([contenido], { type: "text/plain;charset=utf-8" });
-      fileName = "registro_" + currentModalItem.codigo + ".txt";
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    // Descontar descarga en la base de datos
-    currentModalItem.descargas_hechas += 1;
-    if (currentModalItem.descargas_hechas >= currentModalItem.descargas_max) {
-      currentModalItem.estado = "agotado";
-      await eliminarArchivoPayload(currentModalItem.codigo);
-    }
-    guardarEnStorage();
-    renderTabla();
     cerrarModal();
+    await cargarTransferencias();
   } catch (err) {
-    modalError.textContent = "Error al procesar descarga: " + err.message;
+    modalError.textContent = err.message;
   } finally {
     btnConfirmDownload.disabled = false;
     btnConfirmDownload.textContent = "Descargar";
   }
 }
 
-window.revocarTransferencia = async function(id) {
-  if (confirm("¿Estás seguro de que deseas revocar y destruir este enlace inmediatamente?")) {
-    const item = transferencias.find(t => t.id === id);
-    if (item) {
-      item.estado = "revocado";
-      await eliminarArchivoPayload(item.codigo);
-      guardarEnStorage();
-      renderTabla();
+window.revocarTransferencia = async function (codigo) {
+  if (!confirm("¿Revocar y destruir permanentemente este archivo cifrado de la nube?")) {
+    return;
+  }
+
+  try {
+    const resp = await fetch("/api/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo })
+    });
+    const json = await resp.json();
+    if (!resp.ok || json.status !== "success") {
+      throw new Error(json.mensaje || "No se pudo revocar la transferencia.");
     }
+    eliminarLlaveLocal(codigo);
+    await cargarTransferencias();
+  } catch (err) {
+    alert(err.message);
   }
 };
 

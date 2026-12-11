@@ -492,8 +492,81 @@ td code {
 }
 
 .error-msg {
+  display: block;
   color: var(--accent-danger);
   font-size: 0.75rem;
+  min-height: 1rem;
+  margin-bottom: 8px;
+}
+
+.brand-name {
+  text-decoration: none;
+  color: inherit;
+}
+
+.header-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  border: 1px solid var(--border-hairline);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.dropzone-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.lock-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.7rem;
+  color: #93c5fd;
+  margin-left: 4px;
+}
+
+.pill-status.expirado {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+
+.receiver-card {
+  max-width: 520px;
+  margin: 24px auto;
+}
+
+.receiver-notice {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  padding: 12px 0;
+}
+
+.receiver-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  font-size: 0.8125rem;
+  margin-bottom: 12px;
+}
+
+.receiver-success {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  font-size: 0.8125rem;
+  margin-top: 12px;
+}
+
+#rxFileMeta {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-top: 4px;
 }
 
 [hidden] {

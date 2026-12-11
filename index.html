@@ -9,10 +9,48 @@
 <body>
   <div class="app-container">
     <header class="app-header">
-      <span class="brand-name">DropLink</span>
+      <a href="/" class="brand-name">DropLink</a>
+      <span class="header-meta" id="cryptoStatus">AES-GCM 256</span>
     </header>
 
-    <main class="main-grid">
+    <!-- VISTA DE RECEPTOR (se muestra automáticamente al abrir un enlace compartido ?t=...#k=...) -->
+    <section id="receiverView" class="card receiver-card" hidden>
+      <div class="card-header">
+        <h2 class="card-title">Archivo compartido</h2>
+        <a href="/" class="btn-secondary" id="btnBackHome">Ir al panel</a>
+      </div>
+
+      <div id="receiverLoading" class="receiver-notice">Consultando transferencia...</div>
+
+      <div id="receiverContent" hidden>
+        <div class="modal-file-preview">
+          <strong id="rxFileName">archivo.bin</strong>
+          <p id="rxFileMeta"></p>
+        </div>
+
+        <div id="rxUnavailable" class="receiver-error" hidden></div>
+
+        <form id="receiverForm" hidden>
+          <div id="rxPasswordGroup" class="form-group" hidden>
+            <label for="rxInputPassword">Contraseña</label>
+            <input type="password" id="rxInputPassword" autocomplete="off">
+          </div>
+
+          <div id="rxKeyMissingGroup" class="form-group" hidden>
+            <label for="rxInputKey">Clave de descifrado</label>
+            <input type="text" id="rxInputKey" placeholder="Pega la clave AES (fragmento #k=...)" autocomplete="off">
+          </div>
+
+          <span class="error-msg" id="rxError"></span>
+
+          <button type="submit" id="btnRxDownload" class="btn-primary">Descifrar y descargar</button>
+        </form>
+
+        <div id="rxSuccess" class="receiver-success" hidden></div>
+      </div>
+    </section>
+
+    <main id="mainGrid" class="main-grid">
       <!-- PANEL DE ENVÍO -->
       <section class="card upload-card">
         <h2 class="card-title">Enviar archivo</h2>
@@ -21,6 +59,7 @@
           <input type="file" id="fileInput" class="file-input">
           <div class="dropzone-content" id="dropzoneContent">
             <p class="dropzone-title">Selecciona o arrastra un archivo</p>
+            <span class="dropzone-hint">Máximo 4 MB • Cifrado en el navegador antes de subir</span>
           </div>
 
           <div class="file-selected-box" id="fileSelectedBox" hidden>
@@ -34,7 +73,7 @@
           </div>
         </div>
 
-        <form id="uploadForm" class="upload-options-form">
+        <form id="uploadForm" class="upload-options-form" novalidate>
           <div class="form-row">
             <div class="form-group flex-1">
               <label for="selectDownloads">Descargas permitidas</label>
@@ -62,30 +101,33 @@
               <label for="inputPassword">Contraseña (opcional)</label>
               <button type="button" id="btnGenPassword" class="btn-text">Generar aleatoria</button>
             </div>
-            <input type="text" id="inputPassword">
+            <input type="text" id="inputPassword" autocomplete="off">
           </div>
 
-          <button type="submit" id="btnEncryptAndSend" class="btn-primary">Crear enlace</button>
+          <span class="error-msg" id="uploadError"></span>
+
+          <button type="submit" id="btnEncryptAndSend" class="btn-primary">Cifrar y crear enlace</button>
         </form>
 
         <div id="resultCard" class="result-card" hidden>
+          <label for="generatedLinkInput">Enlace seguro (la clave solo vive en este link)</label>
           <div class="link-box">
             <input type="text" id="generatedLinkInput" readonly>
             <button type="button" id="btnCopyLink" class="btn-secondary">Copiar</button>
           </div>
-          <span id="copyToast" class="copy-toast" hidden>Enlace copiado</span>
+          <span id="copyToast" class="copy-toast" hidden>Enlace copiado al portapapeles</span>
         </div>
       </section>
 
       <!-- PANEL DE TRANSFERENCIAS -->
       <section class="card table-card">
         <div class="card-header">
-          <h2 class="card-title">Transferencias activas</h2>
+          <h2 class="card-title">Transferencias</h2>
           <button id="btnReloadTable" class="btn-secondary">Actualizar</button>
         </div>
 
         <div class="table-search">
-          <input type="text" id="filterInput" placeholder="Buscar...">
+          <input type="text" id="filterInput" placeholder="Buscar por código, archivo o estado...">
         </div>
 
         <div class="table-container">
@@ -96,13 +138,13 @@
                 <th>Archivo</th>
                 <th>Tamaño</th>
                 <th>Descargas</th>
-                <th>Expira</th>
+                <th>Expira (UTC)</th>
                 <th>Estado</th>
                 <th>Acción</th>
               </tr>
             </thead>
             <tbody id="transfersTableBody">
-              <!-- Renderizado dinámico -->
+              <!-- Renderizado dinámico desde /api/transfers -->
             </tbody>
           </table>
         </div>
@@ -113,7 +155,7 @@
     <div id="downloadModal" class="modal-backdrop" hidden>
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Descargar archivo</h3>
+          <h3>Descifrar y descargar</h3>
           <button id="btnCloseModal" class="modal-close" aria-label="Cerrar">&times;</button>
         </div>
         <div class="modal-body">
@@ -124,11 +166,17 @@
             </div>
           </div>
 
-          <div id="modalPasswordGroup" class="form-group">
+          <div id="modalPasswordGroup" class="form-group" hidden>
             <label for="modalInputPassword">Contraseña</label>
-            <input type="password" id="modalInputPassword">
-            <span class="error-msg" id="modalError"></span>
+            <input type="password" id="modalInputPassword" autocomplete="off">
           </div>
+
+          <div id="modalKeyGroup" class="form-group" hidden>
+            <label for="modalInputKey">Clave de descifrado (AES-256)</label>
+            <input type="text" id="modalInputKey" placeholder="Pega la clave #k=... de este enlace" autocomplete="off">
+          </div>
+
+          <span class="error-msg" id="modalError"></span>
 
           <div class="modal-actions">
             <button type="button" id="btnCancelDownload" class="btn-secondary">Cancelar</button>
