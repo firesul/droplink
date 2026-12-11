@@ -5,6 +5,8 @@
  * Alumno: Carlos Saúl Fuentes Alor (24760489)
  */
 
+declare(strict_types=1);
+
 $host    = getenv('DB_HOST') ?: 'localhost';
 $dbname  = getenv('DB_NAME') ?: 'droplink_db';
 $user    = getenv('DB_USER') ?: 'root';
@@ -23,9 +25,10 @@ try {
 } catch (PDOException $e) {
     http_response_code(500);
     header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store');
     echo json_encode([
         'status'  => 'error',
         'mensaje' => 'Error de conexión con la base de datos.'
-    ]);
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }

@@ -33,8 +33,9 @@
 
 1. **Cifrado en cliente (Unidad 3):** Al seleccionar un archivo (hasta 4 MB), el navegador genera una llave aleatoria de 256 bits (`crypto.subtle.generateKey`) y un vector de inicializacion (IV) de 12 bytes (`crypto.getRandomValues`). El archivo se cifra en memoria con `AES-GCM` antes de salir del dispositivo.
 2. **Separacion de clave (Zero-Knowledge):** La llave exportada en Base64URL se inserta unicamente en el fragmento de la URL (`?t=dl-xxxxxxxx#k=<llave>`). Por especificacion HTTP, el fragmento `#k=...` nunca se transmite al servidor.
-3. **Backend serverless y almacenamiento privado (Unidades 4 y 5):** El payload binario cifrado (`IV + ciphertext`) y los metadatos se almacenan en **Vercel Blob (`--access private`)** mediante funciones serverless (`/api/transfers`, `/api/download`, `/api/revoke`) autenticadas con la variable de entorno `BLOB_READ_WRITE_TOKEN`. Las contrasenas opcionales se almacenan con hash `scrypt` + salt y se validan en el servidor con `crypto.timingSafeEqual`.
-4. **Descifrado en el receptor y autodestruccion fisica:** Cuando cualquier dispositivo abre el enlace compartido, el servidor verifica vigencia, descargas restantes y contrasena, devuelve los bytes cifrados y, al alcanzarse el limite (o al revocar/expirar), elimina fisicamente el objeto binario de la nube mediante `del()`. El navegador del receptor descifra el archivo en memoria y entrega el original intacto byte a byte.
+3. **Backend serverless, aislamiento de sesion y almacenamiento privado (Unidades 4 y 5):** El payload binario cifrado (`IV + ciphertext`) y los metadatos se almacenan en **Vercel Blob (`--access private`, `useCache: false`)** mediante funciones serverless (`/api/transfers`, `/api/download`, `/api/revoke`) autenticadas con la variable de entorno `BLOB_READ_WRITE_TOKEN`. Cada dispositivo recibe una cookie de sesion `HttpOnly; SameSite=Lax; Secure` (`droplink_sid`) cuyo hash SHA-256 (`owner_hash`) aisla las transferencias por dispositivo. Las contrasenas opcionales se almacenan con hash `scrypt` + salt y se validan en el servidor con `crypto.timingSafeEqual`.
+4. **Descifrado en el receptor, concurrencia ETag y autodestruccion fisica:** Cuando cualquier dispositivo abre el enlace compartido, el servidor verifica vigencia, descargas restantes y contrasena, actualiza el contador de descargas con control de concurrencia optimista mediante **ETag (`ifMatch`)** para evitar condiciones de carrera en descargas simultaneas y, al alcanzarse el limite (o al revocar/expirar), elimina fisicamente el objeto binario de la nube mediante `del()`. El navegador del receptor descifra el archivo en memoria y entrega el original intacto byte a byte.
+5. **Cabeceras de seguridad y control de acceso:** `vercel.json` y los endpoints `/api/*` aplican `Referrer-Policy: no-referrer` (evitando fuga de URLs o fragmentos), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security` y `Cache-Control: no-store`. La revocacion (`POST /api/revoke`) valida la propiedad mediante `owner_hash` en tiempo constante y responde `403 Forbidden` a terceros no propietarios.
 
 ```mermaid
 sequenceDiagram
@@ -66,11 +67,11 @@ sequenceDiagram
 
 | Metodo | Endpoint | Descripcion |
 | :--- | :--- | :--- |
-| `GET` | `/api/transfers` | Lista las transferencias registradas y aplica expiracion automatica por TTL. |
-| `GET` | `/api/transfers?codigo=dl-xxxx` | Obtiene los metadatos publicos de una transferencia especifica. |
-| `POST` | `/api/transfers` | Recibe metadatos en `X-DropLink-Meta` (Base64 JSON) y el binario cifrado (`application/octet-stream`). |
-| `POST` | `/api/download` | Valida estado, expiracion y contrasena (`scrypt`), devuelve los bytes cifrados y destruye el payload al llegar al limite. |
-| `POST` | `/api/revoke` | Marca la transferencia como `revocado` y elimina fisicamente el archivo cifrado de la nube. |
+| `GET` | `/api/transfers` | Lista unicamente las transferencias del dispositivo actual (aisladas mediante cookie `HttpOnly` `droplink_sid` -> `owner_hash`) y aplica expiracion automatica por TTL. |
+| `GET` | `/api/transfers?codigo=dl-xxxx` | Obtiene los metadatos publicos de una transferencia especifica para cualquier receptor con el enlace exacto. |
+| `POST` | `/api/transfers` | Recibe metadatos validados en `X-DropLink-Meta` (Base64 JSON), vincula `owner_hash` y almacena el binario cifrado (`application/octet-stream`, maximo 4 MB). |
+| `POST` | `/api/download` | Valida estado, expiracion y contrasena (`scrypt`), actualiza la cuota con control optimista ETag (`ifMatch`), devuelve los bytes cifrados y destruye el payload al llegar al limite. |
+| `POST` | `/api/revoke` | Verifica propiedad mediante `owner_hash` (`403 Forbidden` si no es propietario), marca la transferencia como `revocado` y elimina fisicamente el archivo cifrado de la nube. |
 
 ---
 

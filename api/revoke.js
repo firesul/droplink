@@ -1,14 +1,20 @@
 import {
+  HttpError,
+  applySecurityHeaders,
+  normalizeCode,
   isValidCode,
-  readMeta,
+  readMetaWithEtag,
   writeMeta,
   deletePayloadSafely,
+  enforceExpiration,
   toPublicMeta,
-  readJsonBody
+  readJsonBody,
+  getExistingOwnerHash,
+  timingSafeEqualHex
 } from "./_store.js";
 
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+  applySecurityHeaders(res);
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -17,20 +23,47 @@ export default async function handler(req, res) {
 
   try {
     const body = await readJsonBody(req);
-    const codigo = String(body.codigo || "").trim();
+    const codigo = normalizeCode(body.codigo);
 
     if (!isValidCode(codigo)) {
       return res.status(400).json({ status: "error", mensaje: "Código de transferencia inválido." });
     }
 
-    const meta = await readMeta(codigo);
-    if (!meta) {
+    const entry = await readMetaWithEtag(codigo);
+    if (!entry) {
       return res.status(404).json({ status: "error", mensaje: "Transferencia no encontrada." });
     }
 
+    const ownerHash = getExistingOwnerHash(req);
+    if (!entry.meta.owner_hash || !ownerHash || !timingSafeEqualHex(entry.meta.owner_hash, ownerHash)) {
+      return res.status(403).json({ status: "error", mensaje: "No tienes permiso para revocar esta transferencia." });
+    }
+
+    const meta = await enforceExpiration(entry.meta, entry.etag);
+
+    if (meta.estado === "revocado") {
+      await deletePayloadSafely(codigo, meta.payload_url);
+      return res.status(200).json({
+        status: "success",
+        mensaje: "El enlace ya había sido revocado previamente.",
+        data: toPublicMeta(meta)
+      });
+    }
+
+    if (meta.estado !== "activo") {
+      await deletePayloadSafely(codigo, meta.payload_url);
+      return res.status(409).json({
+        status: "error",
+        mensaje: `Esta transferencia ya no está activa (estado: ${meta.estado}).`,
+        data: toPublicMeta(meta)
+      });
+    }
+
+    const oldPayloadUrl = meta.payload_url;
     meta.estado = "revocado";
-    await deletePayloadSafely(meta);
+    meta.payload_url = null;
     await writeMeta(meta);
+    await deletePayloadSafely(codigo, oldPayloadUrl);
 
     return res.status(200).json({
       status: "success",
@@ -38,6 +71,9 @@ export default async function handler(req, res) {
       data: toPublicMeta(meta)
     });
   } catch (err) {
+    if (err instanceof HttpError) {
+      return res.status(err.statusCode).json({ status: "error", mensaje: err.message });
+    }
     return res.status(500).json({ status: "error", mensaje: "Error al revocar la transferencia." });
   }
 }

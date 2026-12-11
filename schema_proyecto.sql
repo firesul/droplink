@@ -11,18 +11,19 @@ CREATE DATABASE IF NOT EXISTS droplink_db
 USE droplink_db;
 
 CREATE TABLE IF NOT EXISTS transferencias_efimeras (
-  id INT AUTO_INCREMENT PRIMARY KEY,
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   codigo VARCHAR(32) NOT NULL UNIQUE,
+  owner_hash CHAR(64) NOT NULL,
   nombre_archivo VARCHAR(255) NOT NULL,
   mime_type VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
-  tamano_bytes BIGINT NOT NULL,
-  descargas_max INT NOT NULL DEFAULT 1,
-  descargas_hechas INT NOT NULL DEFAULT 0,
+  tamano_bytes BIGINT UNSIGNED NOT NULL,
+  descargas_max INT UNSIGNED NOT NULL DEFAULT 1,
+  descargas_hechas INT UNSIGNED NOT NULL DEFAULT 0,
   password_hash VARCHAR(255) NULL,
   ruta_archivo VARCHAR(255) NULL,
   fecha_expiracion DATETIME NOT NULL,
   estado ENUM('activo', 'agotado', 'revocado', 'expirado') NOT NULL DEFAULT 'activo',
   fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_codigo (codigo),
+  INDEX idx_owner_fecha (owner_hash, fecha_creacion),
   INDEX idx_estado_expira (estado, fecha_expiracion)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

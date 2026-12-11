@@ -3,80 +3,153 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
   <title>DropLink</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ededf0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2L4 6v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V6l-8-4z' fill='%23111114'/%3E%3Cpath d='M9.5 12.5L11.2 14.2 15 10.4' stroke='%232563eb'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
   <div class="app-container">
     <header class="app-header">
-      <a href="/" class="brand-name">DropLink</a>
-      <span class="header-meta" id="cryptoStatus">AES-GCM 256</span>
+      <a href="/" class="brand-link" id="brandHomeLink">
+        <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2L4 6v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V6l-8-4z"/>
+          <path d="M9.5 12.5L11.2 14.2 15 10.4"/>
+        </svg>
+        <span class="brand-name">DropLink</span>
+      </a>
+      <div class="header-status" id="cryptoStatus" title="Cifrado simétrico en el navegador mediante Web Crypto API">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="cryptoStatusText">AES-GCM 256</span>
+      </div>
     </header>
 
-    <!-- VISTA DE RECEPTOR (se muestra automáticamente al abrir un enlace compartido ?t=...#k=...) -->
-    <section id="receiverView" class="card receiver-card" hidden>
+    <div id="cryptoBanner" class="inline-alert inline-alert-error" role="alert" hidden>
+      Web Crypto API no está disponible en este contexto. DropLink requiere HTTPS o localhost para cifrar y descifrar archivos.
+    </div>
+
+    <!-- VISTA DE RECEPTOR (?t=dl-xxxx#k=...) -->
+    <section id="receiverView" class="card receiver-card" aria-labelledby="rxHeading" hidden>
       <div class="card-header">
-        <h2 class="card-title">Archivo compartido</h2>
-        <a href="/" class="btn-secondary" id="btnBackHome">Ir al panel</a>
+        <h1 class="card-title" id="rxHeading">Archivo compartido</h1>
+        <a href="/" class="btn-secondary btn-sm" id="btnBackHome">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5"/>
+            <path d="M12 19l-7-7 7-7"/>
+          </svg>
+          <span>Ir al panel</span>
+        </a>
       </div>
 
-      <div id="receiverLoading" class="receiver-notice">Consultando transferencia...</div>
+      <div id="receiverLoading" class="receiver-loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Consultando transferencia...</span>
+      </div>
 
       <div id="receiverContent" hidden>
-        <div class="modal-file-preview">
-          <strong id="rxFileName">archivo.bin</strong>
-          <p id="rxFileMeta"></p>
+        <div class="file-summary-card">
+          <div class="file-summary-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+            </svg>
+          </div>
+          <div class="file-summary-info">
+            <div class="file-summary-top">
+              <strong id="rxFileName" class="file-summary-name">archivo.bin</strong>
+              <span id="rxStatusPill" class="pill-status" hidden></span>
+            </div>
+            <p id="rxFileMeta" class="file-summary-meta"></p>
+          </div>
         </div>
 
-        <div id="rxUnavailable" class="receiver-error" hidden></div>
+        <div id="rxUnavailable" class="inline-alert inline-alert-error" role="status" hidden></div>
 
-        <form id="receiverForm" hidden>
+        <form id="receiverForm" class="stack-form" novalidate hidden>
           <div id="rxPasswordGroup" class="form-group" hidden>
-            <label for="rxInputPassword">Contraseña</label>
-            <input type="password" id="rxInputPassword" autocomplete="off">
+            <label for="rxInputPassword">Contraseña de acceso</label>
+            <div class="input-with-action">
+              <input type="password" id="rxInputPassword" placeholder="Ingresa la contraseña" autocomplete="off">
+              <button type="button" class="btn-input-icon" data-toggle-password="rxInputPassword" aria-label="Mostrar contraseña" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
           </div>
 
           <div id="rxKeyMissingGroup" class="form-group" hidden>
-            <label for="rxInputKey">Clave de descifrado</label>
-            <input type="text" id="rxInputKey" placeholder="Pega la clave AES (fragmento #k=...)" autocomplete="off">
+            <label for="rxInputKey">Clave de descifrado (AES-256)</label>
+            <input type="text" id="rxInputKey" class="input-mono" placeholder="Pega la clave o el enlace completo (#k=...)" autocomplete="off" spellcheck="false">
+            <span class="field-hint">Este enlace no incluye el fragmento #k=. Solicita el enlace completo al emisor para descifrar el archivo localmente.</span>
           </div>
 
-          <span class="error-msg" id="rxError"></span>
+          <div id="rxError" class="inline-alert inline-alert-error" role="alert" hidden></div>
 
-          <button type="submit" id="btnRxDownload" class="btn-primary">Descifrar y descargar</button>
+          <button type="submit" id="btnRxDownload" class="btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span id="btnRxDownloadLabel">Descifrar y descargar</span>
+          </button>
         </form>
 
-        <div id="rxSuccess" class="receiver-success" hidden></div>
+        <div id="rxSuccess" class="inline-alert inline-alert-success" role="status" hidden></div>
       </div>
     </section>
 
+    <!-- PANEL PRINCIPAL -->
     <main id="mainGrid" class="main-grid">
       <!-- PANEL DE ENVÍO -->
-      <section class="card upload-card">
-        <h2 class="card-title">Enviar archivo</h2>
+      <section class="card upload-card" aria-labelledby="uploadHeading">
+        <div class="card-header">
+          <h1 class="card-title" id="uploadHeading">Enviar archivo</h1>
+        </div>
 
-        <div class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" class="file-input">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Seleccionar o arrastrar un archivo para cifrar">
+          <input type="file" id="fileInput" class="file-input" tabindex="-1" aria-hidden="true">
           <div class="dropzone-content" id="dropzoneContent">
-            <p class="dropzone-title">Selecciona o arrastra un archivo</p>
-            <span class="dropzone-hint">Máximo 4 MB • Cifrado en el navegador antes de subir</span>
-          </div>
-
-          <div class="file-selected-box" id="fileSelectedBox" hidden>
-            <div class="file-info-left">
-              <div>
-                <strong id="selectedFileName">archivo.pdf</strong>
-                <span id="selectedFileSize" class="file-size">0 KB</span>
-              </div>
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
             </div>
-            <button type="button" id="btnRemoveFile" class="btn-remove" aria-label="Quitar archivo">&times;</button>
+            <p class="dropzone-title">Arrastra un archivo o haz clic aquí</p>
+            <span class="dropzone-hint">Máx. 4 MB · Cifrado en el navegador antes de subir</span>
           </div>
         </div>
 
-        <form id="uploadForm" class="upload-options-form" novalidate>
+        <div class="file-selected-box" id="fileSelectedBox" hidden>
+          <div class="file-info-left">
+            <div class="file-icon-box" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+            </div>
+            <div class="file-info-text">
+              <strong id="selectedFileName" class="file-name-truncate">archivo.pdf</strong>
+              <span id="selectedFileSize" class="file-size">0 KB</span>
+            </div>
+          </div>
+          <button type="button" id="btnRemoveFile" class="btn-icon-ghost" aria-label="Quitar archivo seleccionado" title="Quitar archivo">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <form id="uploadForm" class="stack-form" novalidate>
           <div class="form-row">
             <div class="form-group flex-1">
-              <label for="selectDownloads">Descargas permitidas</label>
+              <label for="selectDownloads">Descargas</label>
               <select id="selectDownloads">
                 <option value="1">1 descarga</option>
                 <option value="3">3 descargas</option>
@@ -86,7 +159,7 @@
             </div>
 
             <div class="form-group flex-1">
-              <label for="selectExpiration">Tiempo de expiración</label>
+              <label for="selectExpiration">Expiración</label>
               <select id="selectExpiration">
                 <option value="15m">15 minutos</option>
                 <option value="1h">1 hora</option>
@@ -99,48 +172,91 @@
           <div class="form-group">
             <div class="label-row">
               <label for="inputPassword">Contraseña (opcional)</label>
-              <button type="button" id="btnGenPassword" class="btn-text">Generar aleatoria</button>
+              <button type="button" id="btnGenPassword" class="btn-text">Generar</button>
             </div>
-            <input type="text" id="inputPassword" autocomplete="off">
+            <div class="input-with-action">
+              <input type="password" id="inputPassword" placeholder="Sin contraseña" autocomplete="new-password">
+              <button type="button" class="btn-input-icon" data-toggle-password="inputPassword" aria-label="Mostrar contraseña" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <span class="error-msg" id="uploadError"></span>
+          <div id="uploadError" class="inline-alert inline-alert-error" role="alert" hidden></div>
 
-          <button type="submit" id="btnEncryptAndSend" class="btn-primary">Cifrar y crear enlace</button>
+          <button type="submit" id="btnEncryptAndSend" class="btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <span id="btnEncryptLabel">Cifrar y crear enlace</span>
+          </button>
         </form>
 
         <div id="resultCard" class="result-card" hidden>
-          <label for="generatedLinkInput">Enlace seguro (la clave solo vive en este link)</label>
-          <div class="link-box">
-            <input type="text" id="generatedLinkInput" readonly>
-            <button type="button" id="btnCopyLink" class="btn-secondary">Copiar</button>
+          <div class="result-header">
+            <label for="generatedLinkInput">Enlace seguro</label>
+            <span id="copyToast" class="copy-badge" hidden>Copiado</span>
           </div>
-          <span id="copyToast" class="copy-toast" hidden>Enlace copiado al portapapeles</span>
+          <div class="link-box">
+            <input type="text" id="generatedLinkInput" class="input-mono" readonly aria-label="Enlace seguro generado">
+            <button type="button" id="btnCopyLink" class="btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span id="btnCopyLinkLabel">Copiar</span>
+            </button>
+          </div>
+          <p class="result-note">La clave de descifrado reside únicamente en el fragmento #k= de este enlace.</p>
         </div>
       </section>
 
       <!-- PANEL DE TRANSFERENCIAS -->
-      <section class="card table-card">
+      <section class="card table-card" aria-labelledby="transfersHeading">
         <div class="card-header">
-          <h2 class="card-title">Transferencias</h2>
-          <button id="btnReloadTable" class="btn-secondary">Actualizar</button>
+          <div class="title-with-count">
+            <h2 class="card-title" id="transfersHeading">Mis transferencias</h2>
+            <span id="transfersCount" class="count-chip" hidden>0</span>
+          </div>
+          <button type="button" id="btnReloadTable" class="btn-secondary btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            <span>Actualizar</span>
+          </button>
         </div>
 
-        <div class="table-search">
-          <input type="text" id="filterInput" placeholder="Buscar por código, archivo o estado...">
+        <div class="table-toolbar">
+          <div class="search-field">
+            <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" id="filterInput" placeholder="Buscar por código, archivo o estado..." aria-label="Filtrar transferencias">
+            <button type="button" id="btnClearFilter" class="btn-clear-search" aria-label="Limpiar búsqueda" hidden>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="table-container">
-          <table>
+          <table class="transfers-table">
             <thead>
               <tr>
                 <th>Código</th>
                 <th>Archivo</th>
-                <th>Tamaño</th>
                 <th>Descargas</th>
-                <th>Expira (UTC)</th>
+                <th>Expira</th>
                 <th>Estado</th>
-                <th>Acción</th>
+                <th class="col-actions">Acciones</th>
               </tr>
             </thead>
             <tbody id="transfersTableBody">
@@ -152,39 +268,65 @@
     </main>
 
     <!-- MODAL DE DESCARGA -->
-    <div id="downloadModal" class="modal-backdrop" hidden>
+    <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
       <div class="modal-card">
         <div class="modal-header">
-          <h3>Descifrar y descargar</h3>
-          <button id="btnCloseModal" class="modal-close" aria-label="Cerrar">&times;</button>
+          <h3 id="modalTitle">Descifrar y descargar</h3>
+          <button type="button" id="btnCloseModal" class="btn-icon-ghost" aria-label="Cerrar ventana">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
         </div>
-        <div class="modal-body">
-          <div class="modal-file-preview">
-            <div>
-              <strong id="modalFileName">documento.pdf</strong>
-              <p id="modalFileMeta">1.2 MB</p>
+
+        <form id="modalDownloadForm" class="stack-form" novalidate>
+          <div class="file-summary-card file-summary-compact">
+            <div class="file-summary-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+            </div>
+            <div class="file-summary-info">
+              <strong id="modalFileName" class="file-summary-name">documento.pdf</strong>
+              <p id="modalFileMeta" class="file-summary-meta">1.2 MB</p>
             </div>
           </div>
 
           <div id="modalPasswordGroup" class="form-group" hidden>
             <label for="modalInputPassword">Contraseña</label>
-            <input type="password" id="modalInputPassword" autocomplete="off">
+            <div class="input-with-action">
+              <input type="password" id="modalInputPassword" placeholder="Ingresa la contraseña" autocomplete="off">
+              <button type="button" class="btn-input-icon" data-toggle-password="modalInputPassword" aria-label="Mostrar contraseña" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
           </div>
 
           <div id="modalKeyGroup" class="form-group" hidden>
             <label for="modalInputKey">Clave de descifrado (AES-256)</label>
-            <input type="text" id="modalInputKey" placeholder="Pega la clave #k=... de este enlace" autocomplete="off">
+            <input type="text" id="modalInputKey" class="input-mono" placeholder="Pega la clave o enlace (#k=...)" autocomplete="off" spellcheck="false">
+            <span class="field-hint">No se encontró la clave local en este navegador.</span>
           </div>
 
-          <span class="error-msg" id="modalError"></span>
+          <div id="modalError" class="inline-alert inline-alert-error" role="alert" hidden></div>
 
           <div class="modal-actions">
             <button type="button" id="btnCancelDownload" class="btn-secondary">Cancelar</button>
-            <button type="button" id="btnConfirmDownload" class="btn-primary">Descargar</button>
+            <button type="submit" id="btnConfirmDownload" class="btn-primary">
+              <span id="btnConfirmDownloadLabel">Descargar</span>
+            </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
+
+    <!-- NOTIFICACIONES TOAST -->
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   </div>
 
   <script src="app.js"></script>
